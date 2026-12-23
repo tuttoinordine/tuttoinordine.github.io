@@ -1,0 +1,46 @@
+# Pubblica il sito di TIO su https://tuttoinordine.github.io/
+# I file sono nel progetto principale (kalkyril/tutto-in-ordine, cartelle sito/ e guida/): qui non si modifica nulla.
+# Parte ogni notte, oppure subito da Actions › Sito › Run workflow.
+name: Sito
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '41 3 * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { repository: kalkyril/tutto-in-ordine, ref: main }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # Electron vuole la sua sandbox di proprietà di root con il bit setuid
+      - run: sudo chown root:root node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+      - name: Download, layout e accessibilità del sito
+        run: xvfb-run -a npm run test:sito
+      - uses: actions/configure-pages@v6
+      - name: Link statici e metadati del sito
+        run: node scripts/prepare-site.js kalkyril/tutto-in-ordine https://tuttoinordine.github.io/
+      - run: cp -R guida sito/guida
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: sito }
+      - id: deploy
+        uses: actions/deploy-pages@v5
